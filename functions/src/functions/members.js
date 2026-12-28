@@ -3,7 +3,7 @@ import { blobStore, mailer, signingKey, tableStore } from '../lib/clients.js';
 import { hardened, jsonResponse as json, siteGate } from '../lib/api.js';
 import { setting } from '../lib/settings.js';
 import { ROLE } from '../lib/acl.js';
-import { listMembers, removeMember, setMemberRole } from '../lib/members.js';
+import { copyMember, listMembers, removeMember, setMemberRole } from '../lib/members.js';
 import { inviteMember, listInvites, resendInvite, revokeInvite } from '../lib/invite.js';
 
 // Managing who may read an archive.
@@ -147,6 +147,19 @@ export async function update({ request, context, store, tables }) {
     return json(200, result);
 }
 
+export async function copy({ request, context, store, tables }) {
+    const gated = await ownerOf({ request, store, context });
+    if (gated.denied) return gated.denied;
+    const { targetSlug } = await readBody(request);
+    const result = await copyMember({
+        store, tables, slug: gated.slug, targetSlug,
+        actor: gated.principal.email, email: request.params.email, log: context
+    });
+    if (result.error) return refuse(result.error);
+    context.log('member.copied', { slug: gated.slug, targetSlug });
+    return json(200, result);
+}
+
 export async function remove({ request, context, store, tables }) {
     const gated = await ownerOf({ request, store, context });
     if (gated.denied) return gated.denied;
@@ -227,6 +240,14 @@ app.http('members-update', {
     route: 'members/{slug}/{email}',
     handler: (request, context) =>
         update({ request, context, store: blobStore(), tables: tableStore() })
+});
+
+app.http('members-copy', {
+    authLevel: 'anonymous',
+    methods: ['POST'],
+    route: 'members/{slug}/{email}/copy',
+    handler: (request, context) =>
+        copy({ request, context, store: blobStore(), tables: tableStore() })
 });
 
 app.http('members-remove', {

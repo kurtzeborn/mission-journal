@@ -30,15 +30,15 @@
             <span class="masthead__spacer"></span>
             <!-- Ships visible, unlike the landing page's copy of it: this route
                  is authenticated, so there is no signed-out state to draw. The
-                 label is a placeholder until /.auth/me answers, and saying
-                 which address this page is about matters more here than
-                 anywhere -- the setting belongs to the address, not to the
-                 person, and plenty of people keep more than one. -->
+                 signed-in account appears inside the menu. -->
             <details class="menu" id="menu">
-                <summary class="button button--quiet button--compact menu__trigger">
+                <summary class="button button--quiet button--compact menu__trigger" aria-label="Open account menu">
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                    <span class="visually-hidden">
                     <i class="account__icon" id="account-icon" aria-hidden="true"></i>
                     <span class="visually-hidden" id="account-provider"></span>
                     <span class="menu__name" id="account-email">Account</span>
+                    </span>
                 </summary>
                 <div class="menu__panel">
                     <p class="menu__who">

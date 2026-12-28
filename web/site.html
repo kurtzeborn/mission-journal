@@ -39,16 +39,16 @@
 
                 It ships visible, unlike the chip it replaces, because Sign out
                 lives in here now and must not depend on a request that can
-                fail. The label is a placeholder until /.auth/me answers with
-                the address to put in its place -- plenty of people keep more
-                than one account and the archive answers for exactly one of
-                them, so say which rather than making them guess.
+                fail. The signed-in account appears inside the menu.
             -->
             <details class="menu" id="menu">
-                <summary class="button button--quiet button--compact menu__trigger">
+                <summary class="button button--quiet button--compact menu__trigger" aria-label="Open account menu">
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                    <span class="visually-hidden">
                     <i class="account__icon" id="account-icon" aria-hidden="true"></i>
                     <span class="visually-hidden" id="account-provider"></span>
                     <span class="menu__name" id="account-email">Account</span>
+                    </span>
                 </summary>
                 <div class="menu__panel">
                     <p class="menu__who">

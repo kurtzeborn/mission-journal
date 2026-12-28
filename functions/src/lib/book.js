@@ -107,7 +107,7 @@ const FACES = {
     bold: 'CrimsonText-Bold.ttf',
     italic: 'CrimsonText-Italic.ttf',
     semibold: 'CrimsonText-SemiBold.ttf',
-    emoji: require.resolve('@fontsource/noto-emoji/files/noto-emoji-emoji-400-normal.woff')
+    emoji: require.resolve('@fontsource/noto-emoji/files/noto-emoji-emoji-400-normal.woff2')
 };
 
 const face = (name) =>

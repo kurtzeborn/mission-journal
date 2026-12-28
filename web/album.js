@@ -72,7 +72,7 @@ window.Album = (function () {
      * be one letter per picture, which is not a grouping, so the whole album
      * becomes a single block.
      */
-    function planOf(posts, photoSrc, how) {
+    function planOf(posts, photoSrc, how, featuredOnly) {
         // Posts arrive newest first. Reversing whole letters rather than the
         // finished list keeps the pictures inside one letter in the order they
         // were written around.
@@ -80,7 +80,8 @@ window.Album = (function () {
 
         const blocks = [];
         for (const post of ordered) {
-            const photos = post.photos ?? [];
+            const featured = new Set(post.featuredPhotoIds ?? []);
+            const photos = (post.photos ?? []).filter((photo) => !featuredOnly || featured.has(photo.id));
             if (!photos.length) continue;
             blocks.push({
                 post,
@@ -446,6 +447,16 @@ window.Album = (function () {
             picker.append(option);
         }
 
+        const filter = document.createElement('select');
+        filter.className = 'gallery__order gallery__filter';
+        filter.setAttribute('aria-label', 'Which photographs');
+        for (const [value, label] of [['all', 'All photos'], ['featured', 'Featured only']]) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            filter.append(option);
+        }
+
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'gallery__close';
@@ -455,13 +466,17 @@ window.Album = (function () {
 
         const head = document.createElement('div');
         head.className = 'gallery__head';
-        head.append(title, count, picker, close);
+        head.append(title, count, picker, filter, close);
 
         const body = document.createElement('div');
         body.className = 'gallery__body';
 
         picker.addEventListener('change', () => {
             order = picker.value;
+            fill();
+            body.scrollTop = 0;
+        });
+        filter.addEventListener('change', () => {
             fill();
             body.scrollTop = 0;
         });
@@ -488,7 +503,7 @@ window.Album = (function () {
         document.body.append(dialog);
 
         gallery = {
-            dialog, title, count, picker, body,
+            dialog, title, count, picker, filter, body,
             frames: [], cells: [], reveal: null, source: null
         };
 
@@ -497,7 +512,7 @@ window.Album = (function () {
 
     function fill() {
         const { posts, photoSrc } = gallery.source;
-        const { blocks, frames } = planOf(posts, photoSrc, order);
+        const { blocks, frames } = planOf(posts, photoSrc, order, gallery.filter.value === 'featured');
 
         gallery.frames = frames;
         gallery.cells = new Array(frames.length);
@@ -556,6 +571,11 @@ window.Album = (function () {
         gallery.body.replaceChildren(built);
         gallery.count.textContent =
             frames.length === 1 ? '1 photograph' : `${frames.length} photographs`;
+        if (!frames.length && gallery.filter.value === 'featured') {
+            const empty = document.createElement('p');
+            empty.textContent = 'No featured photos yet.';
+            gallery.body.append(empty);
+        }
     }
 
     function openViewer(at) {

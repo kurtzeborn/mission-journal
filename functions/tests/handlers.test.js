@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { memoryStore } from './memory-store.js';
 import { redeem, describe as describeClaimHandler } from '../src/functions/claim.js';
 import { memberships } from '../src/functions/memberships.js';
+import { copy as copyMemberHandler } from '../src/functions/members.js';
 import {
     publish,
     progress,
@@ -91,6 +92,26 @@ async function readySite() {
 }
 
 const aclOf = (store) => store.json('config', `${SLUG}/acl.json`);
+
+test('copy member handler requires a signed-in owner of both archives', async () => {
+    const store = memoryStore();
+    const target = 'sister.example';
+    const owner = { email: 'parent@example.com', role: 'owner' };
+    const reader = { email: 'reader@example.com', role: 'reader' };
+    await store.writeBlob('config', `${SLUG}/acl.json`, Buffer.from(JSON.stringify({ members: [owner, reader] })));
+    await store.writeBlob('config', `${target}/acl.json`, Buffer.from(JSON.stringify({ members: [{ ...owner, role: 'reader' }] })));
+    const params = { slug: SLUG, email: reader.email };
+    const body = { targetSlug: target };
+    const call = (principal) => copyMemberHandler({
+        request: request({ principal, params, body, method: 'POST' }), context: silent, store, tables: store
+    });
+    assert.equal((await call(null)).status, 401);
+    assert.equal((await call({ userDetails: owner.email })).status, 403);
+    assert.equal(store.json('config', `${target}/acl.json`).members.length, 1);
+    await store.writeBlob('config', `${target}/acl.json`, Buffer.from(JSON.stringify({ members: [owner] })));
+    assert.equal((await call({ userDetails: owner.email })).status, 200);
+    assert.equal(store.json('config', `${target}/acl.json`).members[1].email, reader.email);
+});
 
 describe('the claim redeem handler', () => {
     test('the signed-in address becomes the owner', async () => {

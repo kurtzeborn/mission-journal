@@ -230,3 +230,52 @@ export async function setMemberRole({ store, tables, slug, actor, email, role, n
         })
     });
 }
+
+/**
+ * Copy access, not ownership or missionary protection, to another archive.
+ * Both ACLs are checked on every target-write retry; the index is never an
+ * authorization source.
+ */
+export async function copyMember({ store, tables, slug, targetSlug, actor, email, now = () => new Date(), log = console }) {
+    const source = validSlug(slug);
+    const target = validSlug(targetSlug);
+    const subject = validEmail(email);
+    if (!source || !target || source === target) return { error: 'no such site' };
+    if (!subject) return { error: 'not an email address' };
+
+    for (let attempt = 0; attempt < CONFLICT_RETRIES; attempt++) {
+        const sourceMembers = await readAcl(store, source);
+        if (!isOwner(sourceMembers, actor)) return { error: 'owners only' };
+        if (!sourceMembers.some((member) => lower(member.email) === subject)) return { error: 'not a member' };
+
+        const existing = await store.readBlob('config', ACL(target));
+        if (!existing) return { error: 'no such site' };
+        const acl = JSON.parse(Buffer.from(existing.bytes).toString('utf8'));
+        const members = Array.isArray(acl.members) ? acl.members : [];
+        if (!isOwner(members, actor)) return { error: 'owners only' };
+        if (members.some((member) => lower(member.email) === subject)) {
+            return { ok: true, alreadyMember: true };
+        }
+
+        const addedAt = now().toISOString();
+        try {
+            await store.writeBlob('config', ACL(target), utf8({
+                ...acl,
+                slug: target,
+                members: [...members, { email: subject, role: ROLE.reader, addedAt }]
+            }), { contentType: 'application/json', ifMatch: existing.etag });
+        } catch (error) {
+            if (!isConflict(error) || attempt === CONFLICT_RETRIES - 1) throw error;
+            continue;
+        }
+
+        try {
+            await recordMembership({ tables, email: subject, slug: target, role: ROLE.reader, now });
+        } catch (error) {
+            log?.error?.('members: acl changed but the index did not', { slug: target, error: error.message });
+            return { ok: true, indexPending: true };
+        }
+        return { ok: true };
+    }
+    return { error: 'too much happening at once, try again' };
+}

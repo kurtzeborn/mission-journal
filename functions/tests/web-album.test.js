@@ -73,6 +73,38 @@ test('the album opens with the newest letter first', () => {
     assert.equal(view.gallery().querySelector('.gallery__order').value, 'newest');
 });
 
+test('featured-only playback skips other photos and can return to all photos', () => {
+    const posts = [letter('2026-03-25-9CRE', para(400), {
+        photos: [{ id: 'one' }, { id: 'two' }, { id: 'three' }],
+        featuredPhotoIds: ['one', 'three']
+    })];
+    const view = archive({ posts });
+    const filter = view.gallery().querySelector('.gallery__filter');
+    filter.value = 'featured';
+    filter.dispatchEvent(new view.window.Event('change'));
+    assert.deepEqual([...view.gallery().querySelectorAll('.gallery__cell img')].map((image) => image.getAttribute('src')),
+        [photoSrc('one', 'thumb'), photoSrc('three', 'thumb')]);
+    view.click(view.gallery().querySelector('.gallery__cell'));
+    view.click(view.viewer().querySelector('.viewer__step--on'));
+    assert.equal(view.viewer().querySelector('.viewer__where').textContent, '2 / 2');
+    assert.equal(view.viewer().querySelector('.viewer__image.is-up')?.getAttribute('src') ??
+        [...view.viewer().querySelectorAll('.viewer__image')].map((image) => image.getAttribute('src')).find((src) => src === photoSrc('three', 'large')),
+        photoSrc('three', 'large'));
+    view.click(view.viewer().querySelector('.viewer__close'));
+    filter.value = 'all';
+    filter.dispatchEvent(new view.window.Event('change'));
+    assert.equal(view.gallery().querySelectorAll('.gallery__cell').length, 3);
+});
+
+test('featured-only explains an empty selection', () => {
+    const view = archive();
+    const filter = view.gallery().querySelector('.gallery__filter');
+    filter.value = 'featured';
+    filter.dispatchEvent(new view.window.Event('change'));
+    assert.match(view.gallery().textContent, /No featured photos yet/);
+    assert.equal(view.gallery().querySelectorAll('.gallery__cell').length, 0);
+});
+
 test('thumbnail cells mark themselves loaded or failed when their image settles', () => {
     const view = archive();
     const [first, second] = view.gallery().querySelectorAll('.gallery__cell');
