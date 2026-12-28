@@ -35,10 +35,13 @@
                  where every other page keeps them, and it is the first place
                  somebody looks once they have been to an archive even once. -->
             <details class="menu" id="menu" hidden>
-                <summary class="button button--quiet button--compact menu__trigger">
+                <summary class="button button--quiet button--compact menu__trigger" aria-label="Open account menu">
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                    <span class="visually-hidden">
                     <i class="account__icon" id="account-icon" aria-hidden="true"></i>
                     <span class="visually-hidden" id="account-provider"></span>
                     <span class="menu__name" id="account-email"></span>
+                    </span>
                 </summary>
                 <div class="menu__panel">
                     <p class="menu__who">

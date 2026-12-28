@@ -79,6 +79,23 @@
         </form>
     </dialog>
 
+    <dialog class="ask" id="copy-dialog" aria-labelledby="copy-title">
+        <form id="copy-form">
+            <h2 class="ask__question" id="copy-title">Add to another archive</h2>
+            <div class="ask__detail">
+                <p id="copy-person"></p>
+                <label for="copy-target">Archive</label>
+                <select id="copy-target" required></select>
+                <p class="note">They will be added as a reader, without an email invitation.</p>
+                <p class="note" id="copy-status" role="status" aria-live="polite"></p>
+            </div>
+            <div class="ask__buttons">
+                <button class="ask__button" type="button" id="copy-close">Close</button>
+                <button class="ask__button ask__button--calm" type="submit" id="copy-submit">Add reader</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog class="ask qr-invite" id="qr-dialog" aria-labelledby="qr-title">
         <h2 class="ask__question" id="qr-title">Scan to join this archive</h2>
         <p class="ask__detail">

@@ -290,8 +290,7 @@ a {
     min-width: 0;
 }
 
-/* Subordinate to the wordmark on purpose: it answers a question -- which
-   account is this page for -- as much as it invites an action. */
+/* Subordinate to the wordmark; the account is shown inside the menu. */
 .menu__trigger {
     gap: 0.35rem;
     font-family: system-ui, sans-serif;
@@ -304,37 +303,6 @@ a {
 
 .menu__trigger::-webkit-details-marker {
     display: none;
-}
-
-.menu__trigger::after {
-    content: '';
-    flex: none;
-    width: 0.4em;
-    height: 0.4em;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: translateY(-0.15em) rotate(45deg);
-}
-
-.menu[open] .menu__trigger::after {
-    transform: translateY(0.1em) rotate(-135deg);
-}
-
-/* Long addresses must not shove the trigger off the masthead. */
-.menu__name {
-    min-width: 0;
-    max-width: 11rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* The landing page is a page of prose, so its container is the measure rather
-   than the wider archive width. A couple of rems is all it takes to wrap, and
-   the address is the item that gives way: it is truncated at any width, so a
-   little more costs less than a wrapped masthead would. */
-.masthead--landing .menu__name {
-    max-width: 8rem;
 }
 
 /* `top` is left alone so the panel keeps the place it would have had in flow,
@@ -353,7 +321,7 @@ a {
     font-family: system-ui, sans-serif;
 }
 
-/* The address in full, which the trigger can only ever show truncated. */
+/* The signed-in account inside the menu. */
 .menu__who {
     margin: 0;
     padding: 0.55rem 0.85rem;
@@ -2445,7 +2413,7 @@ h3:target {
 .people__header,
 .people__row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 3.8rem 2rem 4.2rem;
+    grid-template-columns: minmax(0, 1fr) 3.8rem 2rem 7.4rem;
     column-gap: 0.25rem;
     align-items: center;
 }

@@ -31,6 +31,69 @@
             ...init
         });
 
+    let copyPerson = null;
+    let copySession = 0;
+    async function openCopy(person) {
+        const session = ++copySession;
+        copyPerson = person;
+        const dialog = $('copy-dialog');
+        const target = $('copy-target');
+        target.replaceChildren();
+        $('copy-person').textContent = person.displayName || person.email;
+        $('copy-status').textContent = 'Loading archives...';
+        $('copy-submit').disabled = true;
+        dialog.showModal();
+        try {
+            const response = await fetch('/api/memberships', { cache: 'no-store' });
+            if (!response.ok) throw new Error('memberships unavailable');
+            const { memberships } = await response.json();
+            if (!Array.isArray(memberships)) throw new Error('invalid memberships');
+            if (session !== copySession) return;
+            for (const archive of memberships.filter((item) => item.role === 'owner' && item.slug !== slug)) {
+                const option = document.createElement('option');
+                option.value = archive.slug;
+                option.textContent = archive.missionaryDisplayName || archive.slug;
+                target.appendChild(option);
+            }
+            $('copy-status').textContent = target.children.length ? '' : 'You do not own another archive.';
+            $('copy-submit').disabled = !target.children.length;
+        } catch {
+            if (session === copySession) $('copy-status').textContent = 'Could not load your archives. Close and try again.';
+        }
+    }
+
+    $('copy-dialog').addEventListener('close', () => { copySession++; });
+    $('copy-close').addEventListener('click', () => $('copy-dialog').close());
+    $('copy-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!copyPerson || !$('copy-target').value) return;
+        const session = copySession;
+        $('copy-submit').disabled = true;
+        $('copy-status').textContent = 'Adding reader...';
+        try {
+            const response = await api(`/${encodeURIComponent(copyPerson.email)}/copy`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ targetSlug: $('copy-target').value })
+            });
+            const result = await response.json();
+            if (session !== copySession) return;
+            if (!response.ok) {
+                $('copy-status').textContent = result.error || 'Could not add this person.';
+            } else if (result.alreadyMember) {
+                $('copy-status').textContent = 'This person already belongs to that archive.';
+            } else if (result.indexPending) {
+                $('copy-status').textContent = 'Access was added, but their archive list could not be updated. Contact support.';
+            } else {
+                $('copy-status').textContent = 'Reader added to that archive.';
+            }
+        } catch {
+            if (session === copySession) $('copy-status').textContent = 'Could not reach the server. Please try again.';
+        } finally {
+            if (session === copySession) $('copy-submit').disabled = false;
+        }
+    });
+
     // What an undeliverable address looks like to the person reading it, in
     // the terms they can act in. Not the provider's vocabulary: "suppressed"
     // is a fact about Cloudflare's account list, and the owner's question is
@@ -205,6 +268,20 @@
         const trouble = document.createElement('span');
         trouble.className = 'note people__trouble';
         trouble.hidden = true;
+
+        if (!person.pending) {
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'button button--quiet button--compact button--icon';
+            copy.setAttribute('aria-label', `Add ${person.displayName || person.email} to another archive`);
+            copy.title = 'Add to another archive';
+            const icon = document.createElement('i');
+            icon.className = 'fa-solid fa-user-plus';
+            icon.setAttribute('aria-hidden', 'true');
+            copy.appendChild(icon);
+            copy.addEventListener('click', () => openCopy(person));
+            controls.appendChild(copy);
+        }
 
         if (!person.pending && person.removable) {
             controls.appendChild(

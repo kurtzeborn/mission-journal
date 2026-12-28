@@ -10,7 +10,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from './memory-store.js';
 import { ROLE, resolveRole } from '../src/lib/acl.js';
-import { listMembers, removeMember, setMemberRole, validEmail } from '../src/lib/members.js';
+import { copyMember, listMembers, removeMember, setMemberRole, validEmail } from '../src/lib/members.js';
 import { acceptInvite, describeInvite, inviteMember, INVITES_PER_DAY, listInvites, revokeInvite } from '../src/lib/invite.js';
 import { membershipsFor, recordMembership } from '../src/lib/memberships.js';
 import { recordDelivery, deliveryKey } from '../src/lib/delivery.js';
@@ -66,6 +66,72 @@ const recorder = () => {
 };
 
 const aclOf = (store) => store.json('config', `${SLUG}/acl.json`).members;
+
+describe('adding a person to another archive', () => {
+    const target = 'sister.example';
+    const seedTarget = (store, members) => store.writeBlob(
+        'config', `${target}/acl.json`, Buffer.from(JSON.stringify({ slug: target, members }))
+    );
+    const copy = (store, actor = OWNER, email = READER) => copyMember({
+        store, tables: store, slug: SLUG, targetSlug: target, actor, email, now: NOW, log: silent
+    });
+
+    test('an owner of both grants only reader access and updates the index', async () => {
+        const store = await site([member(OWNER, ROLE.owner), member(READER, ROLE.owner, { verifiedMissionary: true })]);
+        await seedTarget(store, [member(OWNER, ROLE.owner)]);
+        assert.equal((await copy(store)).ok, true);
+        assert.deepEqual(store.json('config', `${target}/acl.json`).members[1], {
+            email: READER, role: ROLE.reader, addedAt: NOW().toISOString()
+        });
+        assert.equal((await membershipsFor({ tables: store, email: READER })).find((m) => m.slug === target).role, ROLE.reader);
+    });
+
+    test('requires actual ownership of both ACLs and a present source member', async () => {
+        const store = await site([member(OWNER, ROLE.owner), member(READER, ROLE.reader)]);
+        await seedTarget(store, [member(OWNER, ROLE.reader), member(OTHER, ROLE.owner)]);
+        assert.equal((await copy(store)).error, 'owners only');
+        assert.equal((await copy(store, OTHER)).error, 'owners only');
+        await seedTarget(store, [member(OWNER, ROLE.owner)]);
+        assert.equal((await copy(store, OWNER, 'missing@example.com')).error, 'not a member');
+        assert.equal(store.json('config', `${target}/acl.json`).members.length, 1);
+    });
+
+    test('existing memberships are unchanged, including their roles', async () => {
+        const store = await site([member(OWNER, ROLE.owner), member(READER, ROLE.reader)]);
+        await seedTarget(store, [member(OWNER, ROLE.owner), member(READER, ROLE.owner)]);
+        assert.equal((await copy(store, OWNER, 'GRANDMA@example.com')).alreadyMember, true);
+        assert.equal(store.json('config', `${target}/acl.json`).members[1].role, ROLE.owner);
+    });
+
+    test('rechecks source authorization after a target write conflict', async () => {
+        const store = await site([member(OWNER, ROLE.owner), member(READER, ROLE.reader)]);
+        await seedTarget(store, [member(OWNER, ROLE.owner)]);
+        const write = store.writeBlob.bind(store);
+        let raced = false;
+        store.writeBlob = async (container, name, bytes, options) => {
+            if (!raced && name === `${target}/acl.json` && options?.ifMatch) {
+                raced = true;
+                await write('config', `${SLUG}/acl.json`, Buffer.from(JSON.stringify({
+                    slug: SLUG, members: [member(OWNER, ROLE.reader), member(READER, ROLE.reader)]
+                })));
+                const error = new Error('conflict');
+                error.statusCode = 412;
+                throw error;
+            }
+            return write(container, name, bytes, options);
+        };
+        assert.equal((await copy(store)).error, 'owners only');
+        assert.equal(store.json('config', `${target}/acl.json`).members.length, 1);
+    });
+
+    test('reports an index failure without pretending the ACL was not changed', async () => {
+        const store = await site([member(OWNER, ROLE.owner), member(READER, ROLE.reader)]);
+        await seedTarget(store, [member(OWNER, ROLE.owner)]);
+        store.upsertEntity = async () => { throw new Error('table offline'); };
+        assert.equal((await copy(store)).indexPending, true);
+        assert.equal(store.json('config', `${target}/acl.json`).members[1].email, READER);
+    });
+});
 
 // --- removal --------------------------------------------------------------
 

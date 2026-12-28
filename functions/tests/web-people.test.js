@@ -29,6 +29,42 @@ async function people({ answer, qrcode = null }) {
 const listing = (payload) => async (url, init) =>
     init?.method === 'POST' ? { status: 200, body: {} } : { status: 200, body: payload };
 
+test('adding a person offers owned archives and reports an existing membership', async () => {
+    const view = await people({
+        answer: async (url, init) => {
+            if (url === '/api/memberships') return { status: 200, body: { memberships: [
+                { slug: SLUG, role: 'owner' },
+                { slug: 'sister.example', role: 'owner', missionaryDisplayName: 'Sister Example' },
+                { slug: 'other.example', role: 'reader' }
+            ] } };
+            if (init?.method === 'POST') return { status: 200, body: { alreadyMember: true } };
+            return { status: 200, body: { members: [
+                { email: 'gran@example.com', role: 'reader', removable: true }
+            ], invites: [] } };
+        }
+    });
+    await view.button('people', 'Add gran@example.com to another archive').dispatch('click');
+    assert.equal(view.el('copy-dialog').open, true);
+    assert.deepEqual(view.el('copy-target').children.map((option) => option.value), ['sister.example']);
+    view.el('copy-target').value = 'sister.example';
+    await view.el('copy-form').dispatch('submit');
+    assert.equal(view.text('copy-status'), 'This person already belongs to that archive.');
+    const call = view.calls.find((item) => item.method === 'POST');
+    assert.deepEqual(call.body, { targetSlug: 'sister.example' });
+    assert.match(call.url, /gran%40example.com\/copy$/);
+});
+
+test('adding a person reports an unavailable archive list', async () => {
+    const view = await people({
+        answer: async (url) => url === '/api/memberships'
+            ? { status: 503, body: {} }
+            : { status: 200, body: OWNER_ONLY }
+    });
+    await view.button('people', 'Add mum@example.com to another archive').dispatch('click');
+    assert.match(view.text('copy-status'), /Could not load/);
+    assert.equal(view.el('copy-submit').disabled, true);
+});
+
 describe('inviting a whole family in one sitting', () => {
     test('one address per invitation, however they were pasted', async () => {
         const view = await people({ answer: listing(OWNER_ONLY) });

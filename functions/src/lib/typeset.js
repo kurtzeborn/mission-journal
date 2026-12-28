@@ -1,12 +1,8 @@
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
+import { LineBreaker } from 'linebreak';
 
 // pdfkit already depends on this -- it is how pdfkit itself decides where a
 // line may break -- but it is declared in package.json all the same, because
 // relying on a transitive dependency is relying on somebody else's changelog.
-const LineBreaker = require('linebreak');
-
 /**
  * Break a block's styled runs into the smallest pieces a line may end on.
  *
