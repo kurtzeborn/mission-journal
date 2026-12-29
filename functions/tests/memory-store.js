@@ -122,7 +122,14 @@ export function memoryStore() {
         // fields it names and leaves the rest alone.
         async upsertEntity(table, entity) {
             const key = `${entity.partitionKey}/${entity.rowKey}`;
-            rows(table).set(key, { ...(rows(table).get(key) ?? {}), ...entity });
+            rows(table).set(key, { ...(rows(table).get(key) ?? {}), ...entity, etag: `table-etag-${++seq}` });
+        },
+        async replaceEntityIfMatch(table, entity, etag) {
+            if (!etag) throw new Error('conditional table update requires an ETag');
+            const key = `${entity.partitionKey}/${entity.rowKey}`;
+            if (rows(table).get(key)?.etag !== etag) return false;
+            rows(table).set(key, { ...entity, etag: `table-etag-${++seq}` });
+            return true;
         },
         // Returns false when the row exists, matching the real store's 409.
         // Single-threaded here, so this cannot reproduce the race it was
@@ -131,7 +138,7 @@ export function memoryStore() {
         async insertEntity(table, entity) {
             const key = `${entity.partitionKey}/${entity.rowKey}`;
             if (rows(table).has(key)) return false;
-            rows(table).set(key, { ...entity });
+            rows(table).set(key, { ...entity, etag: `table-etag-${++seq}` });
             return true;
         },
         async listEntities(table, { partitionKey } = {}) {
