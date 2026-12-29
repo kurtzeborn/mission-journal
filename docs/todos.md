@@ -119,7 +119,7 @@ Key Vault raises `SecretNearExpiry` 30 days ahead and `SecretExpired` at expiry;
 
 - **`npm audit`.** Run `npm run audit` in `functions/` rather than `npm audit` itself. `tools/audit-check.js` compares advisory **IDs** against `functions/audit-baseline.json` and fails only on ones nobody has looked at yet, so green means *nothing new* rather than *nothing at all*. If it fails, **fix the dependency** when possible. Only when there is nothing safe to move to, add the ID to the baseline **with a note saying why it is unreachable**. An entry without a reason is a silenced alarm.
 - **Storage growth.** `inbox/` and `exports/` both expire on their own now — 30 days and 7 days, set by the `lifecycle` policy in `infra/main.bicep`, and the `arrivals` table is swept nightly by the `sweep` timer, which drops counting rows older than 30 days. What is worth a quarterly look is the containers with no rule at all: `raw/` and `rendered/` grow for as long as the archives live, which is the intended behavior and the reason the bill will only ever go up.
-  - **The `nudges` table is deliberately not swept.** Most of its rows are once-ever gates — deleting one re-sends a message somebody already got — and only the `ack:` rows are dated. They accumulate one row per forwarder per archive per day, which is small enough that the risk of a sweep touching the wrong prefix is the larger number.
+  - **The `nudges` table:** the nightly sweep removes expired `failure-reply` reservations after 30 days; other one-time gates and acknowledgement rows are left alone.
 
 ### Annually
 

@@ -1,14 +1,11 @@
-// The one rejection that gets an answer.
-//
-// Two things are being checked here and they pull in opposite directions: that
-// a parent who used the wrong menu item is told how to fix it, and that no
-// amount of mail can make us send that advice more than once.
+// Bootstrap advice gives the sender a remedy while limiting automatic replies.
 
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 
 import { runIngest } from '../src/lib/ingest.js';
 import { nudgeEmail, nudgeOnce, NUDGE } from '../src/lib/nudge.js';
@@ -41,6 +38,45 @@ const forward = async (store, mailer, name, ulid = '01TEST0000000000000000000', 
 };
 
 describe('advising a forwarder who quoted instead of attaching', () => {
+    test('actual troubleshooting emails offer the appropriate remedy with and without a vouch link', async () => {
+        for (const [fixture, expectedReason, expectedCause] of [
+            ['outlook-web-inline', 'bootstrap-not-attached', /original email from the missionary was not included as an attachment/i],
+            ['outlook-web-attached', 'bootstrap-unverified', /could not verify it/i]
+        ]) {
+            for (const linked of [true, false]) {
+                const store = memoryStore();
+                const mailer = recorder();
+                const result = await forward(store, mailer, fixture, '01LETTER00000000000000000', {
+                    ...config,
+                    baseUrl: 'https://pdayletters.com',
+                    ...(linked ? { claimTokenKey: 'test-key' } : {})
+                });
+                assert.equal(result.reason, expectedReason);
+                assert.equal(mailer.sent.length, 1);
+                const { text, html } = mailer.sent[0];
+                const document = new JSDOM(html).window.document;
+                if (fixture === 'outlook-web-inline') {
+                    const author = 'elder.example@missionary.org';
+                    assert.ok(text.includes(`We received a forwarded letter identified as from ${author}, but the original email from the missionary was not included as an attachment. An ordinary forward does not provide the verification needed to start an archive from that letter.`));
+                    assert.ok(text.includes(`Open the missionary's original email in your inbox. Choose "Forward as attachment" and send it to post@pdayletters.com. Attach the email itself, not just its photos. Some phone apps do not offer this option; try a browser or computer.`));
+                }
+                for (const rendered of [text, document.body.textContent]) {
+                    assert.match(rendered, expectedCause);
+                    assert.match(rendered, /email itself, not just its photos/i);
+                    assert.match(rendered, /another attempt may not receive a reply/i);
+                    assert.match(rendered, linked ? /forward the letter again/i : /hello@pdayletters\.com/i);
+                }
+                const vouchLink = document.querySelector('a[href*="/ask#"]');
+                assert.equal(Boolean(vouchLink), linked);
+                if (linked) assert.ok(text.includes(vouchLink.getAttribute('href')));
+                assert.equal(document.querySelector('a[href="mailto:post@pdayletters.com"]')?.textContent, 'post@pdayletters.com');
+                assert.equal(document.querySelector('a[href="mailto:hello@pdayletters.com"]')?.textContent, 'hello@pdayletters.com');
+                assert.equal(document.querySelector('a[href="https://pdayletters.com/faq#forward-did-nothing"]')?.textContent, 'troubleshooting guide');
+                if (linked) assert.match(text, /An alternative archive setup option would be to ask .* to vouch for you:/);
+            }
+        }
+    });
+
     test('answers an inline forward that would otherwise vanish', async () => {
         const store = memoryStore();
         const mailer = recorder();
@@ -56,7 +92,25 @@ describe('advising a forwarder who quoted instead of attaching', () => {
         assert.equal(mailer.sent[0].from, 'Pday Letters <post@pdayletters.com>');
     });
 
-    test('says nothing at all the second time', async () => {
+    test('a corrupt global response counter prevents a reply and is reported', async () => {
+        const store = memoryStore();
+        await store.insertEntity('nudges', {
+            partitionKey: 'failure-reply:rolling', rowKey: 'global', times: 'invalid'
+        });
+        const mailer = recorder();
+        const errors = [];
+        store.seed('01LETTER00000000000000000', await raw('outlook-web-inline'));
+        const result = await runIngest({
+            ulid: '01LETTER00000000000000000', store, tables: store, mailer,
+            config, now: NOW, log: { ...silent, error: (...args) => errors.push(args) },
+            verifyDkim: async () => ({ verified: false, reason: 'test', signatures: [] })
+        });
+        assert.equal(result.reason, 'bootstrap-not-attached');
+        assert.equal(mailer.sent.length, 0);
+        assert.ok(errors.some(([message]) => message === 'failure-reply: could not reserve response'));
+    });
+
+    test('a burst of same-kind forwards produces one reply in the minute', async () => {
         // The scenario in the plan: somebody backfills a stack of old letters
         // in one sitting. Twenty forwards must not become twenty emails.
         const store = memoryStore();
@@ -246,7 +300,7 @@ describe('advising a forwarder who quoted instead of attaching', () => {
         for (const phrase of [
             'Forward as attachment',
             'post@pdayletters.com',
-            'only needed for the first letter'
+            'not just its photos'
         ]) {
             assert.ok(body.text.includes(phrase), `text: ${phrase}`);
             assert.ok(stripped.includes(phrase), `html: ${phrase}`);
@@ -264,10 +318,10 @@ describe('advising a forwarder who quoted instead of attaching', () => {
         const stripped = body.html.replace(/<[^>]+>/g, ' ');
 
         for (const phrase of [
-            'rebuilt the letter as it sent it',
-            'Outlook on the web keeps the part we need',
-            'never spoofed or faked on this',
-            'only needed for the first letter'
+            'could not verify it',
+            'Outlook on the web',
+            'then forward the letter again',
+            'another attempt may not receive a reply'
         ]) {
             assert.ok(body.text.includes(phrase), `text: ${phrase}`);
             assert.ok(stripped.includes(phrase), `html: ${phrase}`);
@@ -306,6 +360,8 @@ describe('advising a forwarder who quoted instead of attaching', () => {
 
         assert.match(body.text, /Outlook on the web/);
         assert.doesNotMatch(body.text, /\/ask#/);
+        assert.match(body.text, /unavailable.*hello@pdayletters\.com/s);
+        assert.doesNotMatch(body.html, /<a href="[^"]*ask#/);
     });
 
     test('the first advice offers the missionary too, for a phone that cannot attach', async () => {
@@ -324,9 +380,9 @@ describe('advising a forwarder who quoted instead of attaching', () => {
         const stripped = body.html.replace(/<[^>]+>/g, ' ');
 
         for (const phrase of [
-            'Forward the letter again as an attachment',
-            'never spoofed or faked on this',
-            'only needed for the first letter'
+            'Forward as attachment',
+            'not just its photos',
+            'then forward the letter again'
         ]) {
             assert.ok(body.text.includes(phrase), `text: ${phrase}`);
             assert.ok(stripped.includes(phrase), `html: ${phrase}`);
@@ -350,7 +406,7 @@ describe('advising a forwarder who quoted instead of attaching', () => {
                 requester: 'parent@example.com'
             });
 
-            assert.match(body.html, /<a href="https:\/\/pdayletters\.com\/ask#tok">Click this link<\/a>/, kind);
+            assert.match(body.html, /<a href="https:\/\/pdayletters\.com\/ask#tok">Ask your missionary<\/a>/, kind);
             assert.doesNotMatch(body.html, />https:\/\/pdayletters\.com\/ask#tok</, `${kind}: bare link`);
             assert.ok(body.text.includes('parent@example.com'), `${kind}: text address`);
             assert.ok(body.html.includes('parent@example.com'), `${kind}: html address`);

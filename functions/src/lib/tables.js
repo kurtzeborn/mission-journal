@@ -113,6 +113,17 @@ export function createTableStore({ accountName, credential = new DefaultAzureCre
             await client(table).upsertEntity(entity, 'Merge');
         },
 
+        async replaceEntityIfMatch(table, entity, etag) {
+            if (!etag) throw new Error('conditional table update requires an ETag');
+            try {
+                await client(table).updateEntity(entity, 'Replace', { etag });
+                return true;
+            } catch (err) {
+                if (err?.statusCode === 412 || err?.statusCode === 404) return false;
+                throw err;
+            }
+        },
+
         // The exception to the rule above: a caller that needs to know whether
         // it was first. Returns false if the row already existed.
         //

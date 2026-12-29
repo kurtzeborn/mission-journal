@@ -60,6 +60,20 @@ describe('the questions page holds together', () => {
 });
 
 describe('links between pages', () => {
+    test('forwarding illustrations are available before sign-in', () => {
+        const source = read('start.html');
+        const config = JSON.parse(readFileSync(new URL('staticwebapp.config.json', WEB), 'utf8'));
+        const catchAll = config.routes.findIndex((entry) => entry.route === '/*');
+        for (const name of ['Gmail_Forward_Arrows.png', 'OWA_Forward_Arrows.png']) {
+            const route = `/images/${name}`;
+            assert.ok(source.includes(`src="${route}"`));
+            assert.ok(readFileSync(new URL(`images/${name}`, WEB)).length > 0);
+            const index = config.routes.findIndex((entry) => entry.route === route);
+            assert.ok(index >= 0 && index < catchAll);
+            assert.ok(config.routes[index].allowedRoles.includes('anonymous'));
+        }
+    });
+
     test('every page can add the manager strip after authorization', () => {
         for (const name of pages) {
             assert.match(read(name), /<script src="\/manager-strip\.js" defer><\/script>/, name);

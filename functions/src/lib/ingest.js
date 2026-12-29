@@ -16,7 +16,8 @@ import { verifyEmbeddedDkim } from './dkim.js';
 import { readAcl } from './acl.js';
 import { holdPending } from './pending.js';
 import { offerClaim, invitationDue } from './offer.js';
-import { nudgeOnce, NUDGE } from './nudge.js';
+import { sendNudge, NUDGE } from './nudge.js';
+import { mayRespond, reserveFailureResponse } from './failure-response.js';
 import { acknowledgeForward } from './ack.js';
 import { explainRejection, isTold } from './rejection.js';
 import { recordRejection } from './rejections.js';
@@ -286,9 +287,6 @@ export async function runIngest({
             });
         }
 
-        // The two rejections that get an answer, and they get different ones.
-        // See nudge.js. Every other rejection stays silent, because its sender
-        // is a stranger, a spammer or a loop.
         const kind =
             verdict.reason === 'bootstrap-not-attached'
                 ? NUDGE.attach
@@ -296,12 +294,29 @@ export async function runIngest({
                     ? NUDGE.rebuilt
                     : null;
 
+        const explain = isTold(verdict.reason);
+        if ((kind || explain) && mayRespond({ headers: extracted.headers, envelopeFrom: envelope.from })) {
+            try {
+                const reservation = await reserveFailureResponse({
+                    tables, recipient: verdict.sender, reason: verdict.reason, ulid, now
+                });
+                if (reservation.status !== 'reserved') {
+                    log.info?.('failure-reply: suppressed', { reason: verdict.reason, status: reservation.status });
+                    return { status: 'rejected', ulid, reason: verdict.reason };
+                }
+            } catch (error) {
+                log.error?.('failure-reply: could not reserve response', { reason: verdict.reason, error: error.message });
+                return { status: 'rejected', ulid, reason: verdict.reason };
+            }
+        } else {
+            return { status: 'rejected', ulid, reason: verdict.reason };
+        }
+
         if (kind) {
             const slug = validSlug(verdict.slug);
             if (slug) {
                 try {
-                    await nudgeOnce({
-                        tables,
+                    await sendNudge({
                         mailer,
                         to: verdict.sender,
                         author: verdict.author,
@@ -326,13 +341,7 @@ export async function runIngest({
             }
         }
 
-        // The other half of the same argument. A nudge answers somebody with
-        // no archive yet; this answers somebody who already has one and is on
-        // its list -- a person the owner invited, whose forward failed for a
-        // reason they can act on. Silence there does not protect anybody, it
-        // just loses the letter and tells them it worked. See rejection.js for
-        // the fences, which are the same three the nudge relies on.
-        if (isTold(verdict.reason)) {
+        if (explain) {
             try {
                 await explainRejection({
                     tables,

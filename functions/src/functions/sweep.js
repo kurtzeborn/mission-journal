@@ -11,6 +11,7 @@
 import { app } from '@azure/functions';
 import { tableStore } from '../lib/clients.js';
 import { sweepArrivals, sweepVisits } from '../lib/sweep.js';
+import { sweepFailureResponses } from '../lib/failure-response.js';
 import { setting } from '../lib/settings.js';
 
 async function handler(timer, context) {
@@ -46,7 +47,9 @@ async function handler(timer, context) {
         dryRun
     });
 
-    return { arrivals: result, visits };
+    const failureReplies = await sweepFailureResponses({ tables, log: context, dryRun });
+    context.log('sweep: cleared expired failure response reservations', { ...failureReplies, dryRun });
+    return { arrivals: result, visits, failureReplies };
 }
 
 app.timer('sweep', {

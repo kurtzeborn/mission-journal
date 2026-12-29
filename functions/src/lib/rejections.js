@@ -2,11 +2,8 @@
 //
 // A rejection is the most invisible thing this service does. Nothing is
 // written, nothing renders, and the only person who learns of it is the one it
-// happened to -- who is told, by an automated reply, that their mail client is
-// at fault and they should try again. If they try again and it fails again,
-// `nudgeOnce` has already spoken and says nothing further. So the outcome for
-// somebody doing everything we asked is silence, and the only record is a
-// trace in App Insights that nobody is watching.
+// happened to -- who may receive a rate-limited automatic reply. When delivery
+// fails or a limit is reached, an operator still needs a way to find it.
 //
 // That is how a fortnight went by with three refused forwards of the same
 // family's letters and no page in the service showing it. This is the page.

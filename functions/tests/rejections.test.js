@@ -2,7 +2,8 @@
 //
 // A rejection is the most invisible outcome in the service: it writes nothing,
 // renders nothing, and tells only the person it happened to. If they follow
-// the advice and fail again, `nudgeOnce` has already spoken and stays quiet.
+// the advice and fail again, a rate limit or delivery failure can leave them
+// without a reply.
 // So the case these tests exist for is the one that produces silence at both
 // ends -- a family stuck, and nobody on this side able to see it.
 

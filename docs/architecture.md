@@ -290,7 +290,20 @@ erDiagram
     }
 ```
 
-`nudges` rows are send-once locks. Most are permanent per recipient/archive/kind; acknowledgement and rejection keys include a UTC date.
+`nudges` also holds automatic failure-response reservations. For authenticated,
+explicitly addressed, non-automated messages, the two bootstrap failures and
+unrecognized-original failures can receive help. The new unrecognized-original
+message does not disclose archive or membership status. The existing specialized
+bootstrap advice retains its known existence signal: it is sent for a missing
+archive while unauthorized forwards to an existing one are silent. Atomic
+reservations allow one response per recipient and reason per UTC minute, and
+up to six per recipient per UTC hour. Those recipient windows are fixed.
+Globally, at most 100 are reserved site-wide across all recipients in any rolling 24 hours, which also caps
+each UTC day at 100 without a midnight reset burst. A message is reserved before sending, so a
+failed or ambiguous send is not retried for that message; a later submission
+can receive another response. Nightly cleanup removes these reservations after
+30 days without touching legacy send-once or acknowledgement rows. Other
+`nudges` rows retain their existing deduplication policies.
 
 ### Mail consent and delivery
 
