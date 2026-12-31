@@ -9,6 +9,7 @@ const SIGNATURE = 'Pday Letters';
 
 export function nudgeEmail({ author, baseUrl, kind = NUDGE.attach, askUrl = '', requester = '' }) {
     const faq = `${String(baseUrl ?? '').replace(/\/$/, '')}/faq#forward-did-nothing`;
+    const instructions = `${String(baseUrl ?? '').replace(/\/$/, '')}/faq#forward-as-attachment`;
     const rebuilt = kind === NUDGE.rebuilt;
     const subject = rebuilt
         ? 'We could not verify the attached email'
@@ -25,6 +26,7 @@ export function nudgeEmail({ author, baseUrl, kind = NUDGE.attach, askUrl = '', 
     const paragraphs = [
         intro,
         steps,
+        `Attachment instructions: ${instructions}`,
         `If the attached email is accepted, check your inbox and spam folder for a setup link. If it does not arrive, write to ${HUMAN_ADDRESS}.`,
         vouch,
         ...(askUrl ? [askUrl] : []),
@@ -34,6 +36,7 @@ export function nudgeEmail({ author, baseUrl, kind = NUDGE.attach, askUrl = '', 
     ];
     const html = wrapEmailHtml(paragraphs.map((paragraph) => {
         if (paragraph === askUrl && askUrl) return `<p><a href="${escapeHtml(askUrl)}">Ask your missionary</a></p>`;
+        if (paragraph === `Attachment instructions: ${instructions}`) return `<p><a href="${escapeHtml(instructions)}">Attachment instructions</a></p>`;
         if (paragraph === `Help: ${faq}`) return `<p>Help: <a href="${escapeHtml(faq)}">troubleshooting guide</a></p>`;
         const content = escapeHtml(paragraph).replaceAll(POST_ADDRESS, `<a href="mailto:${POST_ADDRESS}">${POST_ADDRESS}</a>`).replaceAll(HUMAN_ADDRESS, `<a href="mailto:${HUMAN_ADDRESS}">${HUMAN_ADDRESS}</a>`);
         return `<p>${content}</p>`;

@@ -13,6 +13,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 
 const WEB = new URL('../../web/', import.meta.url);
 
@@ -61,17 +62,29 @@ describe('the questions page holds together', () => {
 
 describe('links between pages', () => {
     test('forwarding illustrations are available before sign-in', () => {
-        const source = read('start.html');
+        const document = new JSDOM(read('faq.html')).window.document;
         const config = JSON.parse(readFileSync(new URL('staticwebapp.config.json', WEB), 'utf8'));
         const catchAll = config.routes.findIndex((entry) => entry.route === '/*');
         for (const name of ['Gmail_Forward_Arrows.png', 'OWA_Forward_Arrows.png']) {
             const route = `/images/${name}`;
-            assert.ok(source.includes(`src="${route}"`));
+            const image = document.querySelector(`img[src="${route}"]`);
+            assert.ok(image?.getAttribute('alt'));
+            assert.equal(image.closest('a')?.getAttribute('href'), route);
             assert.ok(readFileSync(new URL(`images/${name}`, WEB)).length > 0);
             const index = config.routes.findIndex((entry) => entry.route === route);
             assert.ok(index >= 0 && index < catchAll);
             assert.ok(config.routes[index].allowedRoles.includes('anonymous'));
         }
+    });
+
+    test('first-time senders and old links can reach attachment instructions', () => {
+        const start = new JSDOM(read('start.html')).window.document;
+        const faq = new JSDOM(read('faq.html')).window.document;
+        const target = '/faq#forward-as-attachment';
+        assert.ok(start.querySelector(`.steps a[href="${target}"]`));
+        assert.ok(start.querySelector(`#forward-as-attachment a[href="${target}"]`));
+        assert.equal(faq.querySelector('#forward-as-attachment')?.tagName, 'H3');
+        assert.ok(faq.querySelector('nav a[href="#forward-as-attachment"]'));
     });
 
     test('every page can add the manager strip after authorization', () => {
