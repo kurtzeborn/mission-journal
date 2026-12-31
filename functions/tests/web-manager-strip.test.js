@@ -54,14 +54,14 @@ async function page({
 describe('the manager debug strip', () => {
     test('spaces the counts and includes client-perceived load time after the manager API answers', async () => {
         const { window } = await page({
-            body: { archives: 4, pending: 1, deleted: 0, users: 22, monthlyActive: 16 }
+            body: { archives: 4, pending: 1, deleted: 0, turnedAway: 3, users: 22, monthlyActive: 16 }
         });
 
         const strip = window.document.querySelector('.manager-strip');
         const stats = strip.querySelector('.manager-strip__stats');
         assert.deepEqual(
-            [...stats.children].map((item) => item.textContent),
-            ['A:4', 'P:1', 'D:0', 'U:22', 'MAU:16', 'LCP:842ms']
+            [...stats.children].map((item) => item.lastElementChild.textContent),
+            ['A:4', 'P:1', 'D:0', 'Letters turned away:3', 'U:22', 'MAU:16', 'LCP:842ms']
         );
         assert.deepEqual(
             [...stats.children].map((item) => item.getAttribute('title')),
@@ -69,11 +69,14 @@ describe('the manager debug strip', () => {
                 'Active archives',
                 'Pending archives',
                 'Archives pending deletion',
+                'Letters turned away',
                 'Users',
                 'Monthly active users',
                 'Largest Contentful Paint: when the main visible content appeared'
             ]
         );
+        assert.equal(stats.children[3].firstElementChild.textContent, 'Letters turned away: 3');
+        assert.match(stats.children[3].className, /manager-strip__metric--turned-away/);
         const links = strip.querySelectorAll('a');
         assert.equal(links[0].getAttribute('href'), '/manage');
         assert.equal(links[0].querySelector('i').className, 'fa-solid fa-gear');
@@ -115,7 +118,7 @@ describe('the manager debug strip', () => {
             body: { archives: 4, pending: 0, deleted: 0, users: 22, monthlyActive: 16 }
         });
 
-        assert.equal(window.document.querySelector('.manager-strip__stats').children.length, 5);
+        assert.equal(window.document.querySelector('.manager-strip__stats').children.length, 6);
     });
 
     test('omits the commit link when a local build has no deployed SHA', async () => {
@@ -135,13 +138,20 @@ describe('the manager debug strip', () => {
         }
     });
 
-    test('does not request manager data on a phone', async () => {
+    test('shows the operator readout on a phone, but not to unauthorized visitors', async () => {
         const { window, calls } = await page({
             desktop: false,
-            body: { archives: 4, pending: 1, deleted: 0, users: 22, monthlyActive: 16 }
+            body: { archives: 4, pending: 1, deleted: 0, turnedAway: 2, users: 22, monthlyActive: 16 }
         });
 
-        assert.equal(calls, 0);
-        assert.equal(window.document.querySelector('.manager-strip'), null);
+        assert.equal(calls, 1);
+        const refusal = window.document.querySelector('[title="Letters turned away"]');
+        assert.equal(refusal.firstElementChild.textContent, 'Letters turned away: 2');
+        assert.equal(refusal.lastElementChild.textContent, 'Letters turned away:2');
+        assert.equal(window.document.querySelector('[aria-label="Open service tooling"]').getAttribute('href'), '/manage');
+        for (const status of [401, 404]) {
+            const denied = await page({ desktop: false, status });
+            assert.equal(denied.window.document.querySelector('.manager-strip'), null);
+        }
     });
 });

@@ -1,15 +1,13 @@
-// A tiny operator-only readout above every desktop page.
+// A tiny operator-only readout above every page.
 //
 // There is deliberately no strip in the HTML. The browser creates it only
 // after the manager-only API has admitted the signed-in visitor, so an
 // anonymous visitor or ordinary archive owner receives neither the data nor a
 // hidden management control. The endpoint makes the authorization decision;
-// this script only decides whether there is room to draw the answer.
+// this script draws the answer only after authorization.
 
 (() => {
     'use strict';
-
-    if (!window.matchMedia('(min-width: 64rem)').matches) return;
 
     function stylesheet(href) {
         if (document.querySelector(`link[href="${href}"]`)) return;
@@ -40,9 +38,19 @@
     function metric(label, value, title, modifier = '') {
         const item = document.createElement('span');
         item.className = `manager-strip__metric${modifier ? ` manager-strip__metric--${modifier}` : ''}`;
-        item.textContent = `${label}:${value}`;
         item.title = title;
+        const accessible = document.createElement('span');
+        accessible.className = 'visually-hidden';
+        const visible = document.createElement('span');
+        visible.setAttribute('aria-hidden', 'true');
+        item.append(accessible, visible);
+        setMetric(item, label, value);
         return item;
+    }
+
+    function setMetric(item, label, value) {
+        item.firstElementChild.textContent = `${item.title}: ${value}`;
+        item.lastElementChild.textContent = `${label}:${value}`;
     }
 
     function elapsed(milliseconds) {
@@ -62,7 +70,10 @@
             const observer = new window.PerformanceObserver((list) => {
                 const entries = list.getEntries();
                 const latest = entries[entries.length - 1];
-                if (latest) item.textContent = `LCP:${elapsed(latest.startTime)}`;
+                if (latest) {
+                    const value = elapsed(latest.startTime);
+                    setMetric(item, 'LCP', value);
+                }
             });
             observer.observe({ type: 'largest-contentful-paint', buffered: true });
         } catch {
@@ -102,6 +113,7 @@
             metric('A', Number(counts.archives ?? 0), 'Active archives'),
             metric('P', pending, 'Pending archives', pending ? 'pending' : ''),
             metric('D', deleted, 'Archives pending deletion', deleted ? 'deleted' : ''),
+            metric('Letters turned away', counts.turnedAway == null ? '\u2014' : Number(counts.turnedAway), 'Letters turned away', 'turned-away'),
             metric('U', Number(counts.users ?? 0), 'Users'),
             metric('MAU', Number(counts.monthlyActive ?? 0), 'Monthly active users')
         );

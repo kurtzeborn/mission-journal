@@ -22,9 +22,9 @@ import {
     forgetRejection,
     listRejections,
     purgeRejections,
-    recordRejection
+    recordRejection,
+    settledIn
 } from '../src/lib/rejections.js';
-import { settledIn } from '../src/functions/rejections.js';
 import { validUlid } from '../src/lib/paths.js';
 import { TABLES } from '../src/lib/tables.js';
 import { memoryStore } from './memory-store.js';
