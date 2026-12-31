@@ -25,17 +25,9 @@ import { app } from '@azure/functions';
 import { blobStore, ingestConfig, mailer, tableStore } from '../lib/clients.js';
 import { jsonResponse as json, operatorGate } from '../lib/api.js';
 import { runIngest } from '../lib/ingest.js';
-import { listRejections } from '../lib/rejections.js';
+import { listRejections, settledIn } from '../lib/rejections.js';
 import { forgetNudge, nudgeOnce, NUDGE } from '../lib/nudge.js';
-import { readAcl } from '../lib/acl.js';
 import { validSlug, validUlid } from '../lib/paths.js';
-
-// A rejection is answered once the slug is somewhere rather than nowhere --
-// either claimed, or holding letters and waiting to be. Both are what the
-// buttons on this page are trying to bring about, so both retire the row.
-const settledIn = (store) => async (slug) =>
-    Boolean(await readAcl(store, slug)) ||
-    Boolean(await store.readBlob('pending', `${slug}/claim.json`));
 
 async function list(request, context) {
     const gated = operatorGate({ request, log: context });
@@ -157,4 +149,4 @@ app.http('rejections-advise', {
     handler: advise
 });
 
-export { list, replayer, advise, settledIn };
+export { list, replayer, advise };

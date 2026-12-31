@@ -30,6 +30,7 @@ import { serviceFlow, STATE } from '../lib/flow.js';
 import { serviceAudience, serviceStats } from '../lib/stats.js';
 import { validSlug } from '../lib/paths.js';
 import { userProfilesFor } from '../lib/userprofile.js';
+import { listRejections, settledIn } from '../lib/rejections.js';
 
 const account = () => process.env.STORAGE_ACCOUNT_NAME;
 const SUMMARY_CACHE_MS = 60 * 1000;
@@ -89,9 +90,10 @@ export async function summary(
         return json(200, summaryCache.value);
     }
 
-    const [flow, audience] = await Promise.all([
+    const [flow, audience, rejections] = await Promise.all([
         serviceFlow({ store, tables }),
-        serviceAudience({ tables, log: context, now: () => current })
+        serviceAudience({ tables, log: context, now: () => current }),
+        listRejections({ tables, settled: settledIn(store), now: () => current })
     ]);
 
     const count = (state) => flow.archives.filter((archive) => archive.state === state).length;
@@ -100,6 +102,7 @@ export async function summary(
         archives: count(STATE.live),
         pending: count(STATE.pending),
         deleted: count(STATE.deleted),
+        turnedAway: rejections.length,
         users: audience.totals.people,
         monthlyActive: audience.totals.monthly
     };

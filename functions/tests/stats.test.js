@@ -18,6 +18,7 @@ import { recordVisit } from '../src/lib/visits.js';
 import { ROLE } from '../src/lib/acl.js';
 import { DELETION_RECORD } from '../src/lib/deletion.js';
 import { TABLES } from '../src/lib/tables.js';
+import { listRejections, recordRejection, settledIn } from '../src/lib/rejections.js';
 
 const OPERATOR = 'scott@example.org';
 const silent = { info() {}, warn() {}, error() {} };
@@ -224,7 +225,7 @@ describe('the manager strip summary', () => {
         }
     };
 
-    test('returns only the five existing management counts', async () => {
+    test('returns the management counts', async () => {
         const store = memoryStore();
         await archive(store, 'elder.live', [letter()]);
         await archive(store, 'elder.deleted', [letter()]);
@@ -270,9 +271,41 @@ describe('the manager strip summary', () => {
             archives: 1,
             pending: 1,
             deleted: 1,
+            turnedAway: 0,
             users: 2,
             monthlyActive: 1
         });
+    });
+
+    test('counts the same unresolved, unexpired first letters as the operator list', async () => {
+        const store = memoryStore();
+        const now = () => new Date('2026-08-16T12:00:00Z');
+        const record = (slug, ulid, date) => recordRejection({
+            tables: store, slug, ulid,
+            verdict: { reason: 'bootstrap-unverified' },
+            extracted: {},
+            now: () => new Date(date),
+            log: silent
+        });
+        await record('elder.stuck', 'one', '2026-08-15T00:00:00Z');
+        await record('elder.stuck', 'two', '2026-08-14T00:00:00Z');
+        await record('elder.expired', 'three', '2026-07-01T00:00:00Z');
+        await record('elder.claimed', 'four', '2026-08-15T00:00:00Z');
+        await record('elder.pending', 'five', '2026-08-15T00:00:00Z');
+        store.acl('elder.claimed', [{ email: 'mum@example.com', role: 'owner' }]);
+        await store.writeBlob('pending', 'elder.pending/claim.json', Buffer.from('{}'));
+
+        const before = process.env.OPERATOR_EMAILS;
+        process.env.OPERATOR_EMAILS = OPERATOR;
+        try {
+            const response = await summary(asking(OPERATOR), silent, store, store, now);
+            const list = await listRejections({ tables: store, settled: settledIn(store), now });
+            assert.equal(response.jsonBody.turnedAway, 2);
+            assert.equal(response.jsonBody.turnedAway, list.length);
+        } finally {
+            if (before === undefined) delete process.env.OPERATOR_EMAILS;
+            else process.env.OPERATOR_EMAILS = before;
+        }
     });
 
     test('sends no counts to somebody who is signed out or not a manager', async () => {

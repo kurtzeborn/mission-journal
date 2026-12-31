@@ -20,6 +20,7 @@
 // cannot be honored, which is worse than no offer.
 
 import { TABLES } from './tables.js';
+import { readAcl } from './acl.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,6 +34,11 @@ export const KEEP_DAYS = 30;
 export const KEPT_REASONS = new Set(['bootstrap-not-attached', 'bootstrap-unverified']);
 
 const iso = (value) => new Date(value).toISOString();
+
+// A claimed or pending archive means the first letter is no longer stuck.
+export const settledIn = (store) => async (slug) =>
+    Boolean(await readAcl(store, slug)) ||
+    Boolean(await store.readBlob('pending', `${slug}/claim.json`));
 
 /**
  * Note that a first letter was refused.
