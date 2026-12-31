@@ -55,6 +55,9 @@ describe('advising a forwarder who quoted instead of attaching', () => {
                 assert.equal(mailer.sent.length, 1);
                 const { text, html } = mailer.sent[0];
                 const document = new JSDOM(html).window.document;
+                const instructions = 'https://pdayletters.com/faq#forward-as-attachment';
+                assert.ok(text.includes(instructions));
+                assert.ok(document.querySelector(`a[href="${instructions}"]`));
                 if (fixture === 'outlook-web-inline') {
                     const author = 'elder.example@missionary.org';
                     assert.ok(text.includes(`We received a forwarded letter identified as from ${author}, but the original email from the missionary was not included as an attachment. An ordinary forward does not provide the verification needed to start an archive from that letter.`));

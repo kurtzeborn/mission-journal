@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runIngest } from '../src/lib/ingest.js';
-import { explainRejection, TOLD } from '../src/lib/rejection.js';
+import { explainRejection, rejectionEmail, TOLD } from '../src/lib/rejection.js';
 import { TABLES } from '../src/lib/tables.js';
 import { JSDOM } from 'jsdom';
 import { memoryStore } from './memory-store.js';
@@ -38,6 +38,15 @@ const message = ({ extra = '', from = 'gran@example.com', auth = 'pass', inline 
     '--test--',
     ''
 ].filter((line, i) => line !== '' || i > 5).join('\r\n');
+
+test('each rejection provides attachment instructions in text and HTML', () => {
+    const url = `${config.baseUrl}/faq#forward-as-attachment`;
+    for (const reason of Object.values(TOLD)) {
+        const { text, html } = rejectionEmail({ baseUrl: `${config.baseUrl}/`, reason, author: 'gran@example.com' });
+        assert.ok(text.includes(url));
+        assert.ok(new JSDOM(html).window.document.querySelector(`a[href="${url}"]`));
+    }
+});
 
 async function ingest(store, mailer, id, options = {}) {
     store.seed(id, Buffer.from(message(options)), { from: options.envelopeFrom ?? 'gran@example.com' });
