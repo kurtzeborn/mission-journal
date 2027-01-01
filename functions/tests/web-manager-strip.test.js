@@ -61,7 +61,7 @@ describe('the manager debug strip', () => {
         const stats = strip.querySelector('.manager-strip__stats');
         assert.deepEqual(
             [...stats.children].map((item) => item.lastElementChild.textContent),
-            ['A:4', 'P:1', 'D:0', 'Letters turned away:3', 'U:22', 'MAU:16', 'LCP:842ms']
+            ['A:4', 'P:1', 'D:0', 'F:3', 'U:22', 'MAU:16', 'LCP:842ms']
         );
         assert.deepEqual(
             [...stats.children].map((item) => item.getAttribute('title')),
@@ -147,7 +147,7 @@ describe('the manager debug strip', () => {
         assert.equal(calls, 1);
         const refusal = window.document.querySelector('[title="Letters turned away"]');
         assert.equal(refusal.firstElementChild.textContent, 'Letters turned away: 2');
-        assert.equal(refusal.lastElementChild.textContent, 'Letters turned away:2');
+        assert.equal(refusal.lastElementChild.textContent, 'F:2');
         assert.equal(window.document.querySelector('[aria-label="Open service tooling"]').getAttribute('href'), '/manage');
         for (const status of [401, 404]) {
             const denied = await page({ desktop: false, status });
