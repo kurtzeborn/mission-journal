@@ -113,7 +113,7 @@
             metric('A', Number(counts.archives ?? 0), 'Active archives'),
             metric('P', pending, 'Pending archives', pending ? 'pending' : ''),
             metric('D', deleted, 'Archives pending deletion', deleted ? 'deleted' : ''),
-            metric('Letters turned away', counts.turnedAway == null ? '\u2014' : Number(counts.turnedAway), 'Letters turned away', 'turned-away'),
+            metric('F', counts.turnedAway == null ? '\u2014' : Number(counts.turnedAway), 'Letters turned away', 'turned-away'),
             metric('U', Number(counts.users ?? 0), 'Users'),
             metric('MAU', Number(counts.monthlyActive ?? 0), 'Monthly active users')
         );
